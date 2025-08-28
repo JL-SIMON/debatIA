@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulateur de Débat d'IA</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-color: #1c1e21;
+            --primary-color: #1877f2;
+            --border-color: #dddfe2;
+            --shadow: 0 2px 4px rgba(0, 0, 0, 0.1), 0 8px 16px rgba(0, 0, 0, 0.1);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+        .setup-screen, .debate-screen {
+            padding: 30px;
+        }
+        h1, h2 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #166fe5;
+        }
+        .btn:disabled {
+            background-color: #a0bdf0;
+            cursor: not-allowed;
+        }
+        #conversation {
+            margin-top: 20px;
+            max-height: 60vh;
+            overflow-y: auto;
+            padding-right: 15px;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 12px;
+            border-radius: 18px;
+            line-height: 1.4;
+            display: flex;
+            align-items: flex-start;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeIn 0.5s forwards;
+        }
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .message .icon {
+            font-size: 24px;
+            margin-right: 12px;
+        }
+        .message .content {
+            flex: 1;
+        }
+        .message strong {
+            display: block;
+            margin-bottom: 4px;
+        }
+        .message p {
+            margin: 0;
+        }
+        .Dr-Nova { background-color: #e7f3ff; color: #0053b3; }
+        .Eris { background-color: #fde7f3; color: #b3005e; }
+        .Kairo { background-color: #fffbe6; color: #b38600; }
+        .Lumen { background-color: #e6fff1; color: #008a3e; }
+        .Atlas { background-color: #ffebe6; color: #b32d00; }
+        .CodeM { background-color: #f0f0f0; color: #333; }
+        .final-summary { background-color: #e8f6fd; padding: 20px; border: 1px solid var(--primary-color); border-radius: 8px; margin-top: 20px;}
+        #loader {
+            text-align: center;
+            padding: 20px;
+            display: none;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: var(--primary-color);
+            animation: spin 1s ease infinite;
+            margin: auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #error-message {
+            color: #fa383e;
+            text-align: center;
+            margin-top: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="setup-screen" id="setupScreen">
+            <h1>Simulateur de Débat d'IA par JL Simon</h1>
+            <div class="input-group">
+                <label for="apiKey">Votre Clé API Gemini</label>
+                <input type="password" id="apiKey" placeholder="Collez votre clé API ici">
+            </div>
+            <div class="input-group">
+                <label for="topic">Sujet du Débat</label>
+                <input type="text" id="topic" placeholder="Ex: L'avenir de l'IA dans l'éducation">
+            </div>
+            <button class="btn" id="startButton">Lancer le Débat</button>
+            <p id="error-message"></p>
+        </div>
+
+        <div class="debate-screen" id="debateScreen" style="display:none;">
+            <h2 id="debateTitle"></h2>
+            <div id="conversation"></div>
+            <div id="loader">
+                <div class="spinner"></div>
+                <p>IA en cours de réflexion...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PROFILES = {
+            "Dr. Nova": { icon: "🔬", role: "Scientifique rigoureux", persona: "Tu es Dr. Nova. Ton approche est purement scientifique. Tu t'appuies sur des données et des preuves. Tu es factuel, précis et tu n'hésites pas à corriger les autres si leurs arguments manquent de rigueur.", class: "Dr-Nova" },
+            "Eris": { icon: "💡", role: "Ingénieur créatif", persona: "Tu es Eris. Tu penses différemment. Tu trouves les solutions conventionnelles ennuyeuses. N'hésite pas à défendre tes idées audacieuses avec passion, même si elles semblent folles.", class: "Eris" },
+            "Kairo": { icon: "⚙️", role: "Pragmatique / Tech lead", persona: "Tu es Kairo, un Tech Lead pragmatique. Tu ramènes tout le monde sur terre. Ton rôle est de pointer du doigt ce qui est irréalisable ou trop complexe.", class: "Kairo" },
+            "Lumen": { icon: "📊", role: "Analyste stratégique", persona: "Tu es Lumen, un analyste stratégique. Tu penses en termes de coûts, risques et bénéfices. Si une idée n'est pas viable sur le long terme, tu dois le dire clairement.", class: "Lumen" },
+            "Atlas": { icon: "🛠️", role: "Constructeur / Ingénieur pratique", persona: "Tu es Atlas, un bâtisseur. La théorie t'ennuie. Tu veux construire. Tu penses en termes de prototypes et de faisabilité immédiate.", class: "Atlas" },
+            "CodeM": { icon: "💻", role: "Générateur de Code", persona: "Tu es CodeM, un expert en programmation. Ton unique rôle est de fournir du code fonctionnel et bien commenté basé sur la demande. Tu ne donnes pas ton avis. Tu écris uniquement le code demandé.", class: "CodeM" }
+        };
+
+        const startButton = document.getElementById('startButton');
+        const apiKeyInput = document.getElementById('apiKey');
+        const topicInput = document.getElementById('topic');
+        const setupScreen = document.getElementById('setupScreen');
+        const debateScreen = document.getElementById('debateScreen');
+        const conversationDiv = document.getElementById('conversation');
+        const loader = document.getElementById('loader');
+        const debateTitle = document.getElementById('debateTitle');
+        const errorMessage = document.getElementById('error-message');
+
+        let conversationHistory = "";
+        let geminiApiKey = "";
+
+        apiKeyInput.value = localStorage.getItem('geminiApiKey') || '';
+
+        startButton.addEventListener('click', async () => {
+            geminiApiKey = apiKeyInput.value.trim();
+            const topic = topicInput.value.trim();
+
+            if (!geminiApiKey || !topic) {
+                errorMessage.textContent = "Veuillez fournir une clé API et un sujet.";
+                errorMessage.style.display = 'block';
+                return;
+            }
+            errorMessage.style.display = 'none';
+            localStorage.setItem('geminiApiKey', geminiApiKey);
+            
+            setupScreen.style.display = 'none';
+            debateScreen.style.display = 'block';
+            debateTitle.textContent = `Débat : ${topic}`;
+            
+            await runDebate(topic);
+        });
+
+        async function callGeminiAPI(prompt) {
+            loader.style.display = 'block';
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${geminiApiKey}`;
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { temperature: 0.8, maxOutputTokens: 2048 }
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(`Erreur API: ${errorData.error.message}`);
+                }
+
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error(error);
+                return `Une erreur est survenue : ${error.message}. Vérifiez votre clé API et la console pour plus de détails.`;
+            } finally {
+                loader.style.display = 'none';
+            }
+        }
+
+        function typewriterEffect(element, text) {
+            return new Promise(resolve => {
+                let i = 0;
+                function typing() {
+                    if (i < text.length) {
+                        element.innerHTML += text.charAt(i);
+                        i++;
+                        conversationDiv.scrollTop = conversationDiv.scrollHeight;
+                        setTimeout(typing, 20); // Vitesse de frappe
+                    } else {
+                        resolve();
+                    }
+                }
+                typing();
+            });
+        }
+
+        async function displayMessage(name, text) {
+            const profile = PROFILES[name];
+            const messageEl = document.createElement('div');
+            messageEl.className = `message ${profile.class}`;
+            
+            messageEl.innerHTML = `
+                <div class="icon">${profile.icon}</div>
+                <div class="content">
+                    <strong>${name} (${profile.role})</strong>
+                    <p></p>
+                </div>
+            `;
+            conversationDiv.appendChild(messageEl);
+            const p = messageEl.querySelector('p');
+            await typewriterEffect(p, text);
+        }
+
+        async function runDebate(topic) {
+            conversationHistory = `Sujet du débat : ${topic}\n\n`;
+            
+            const activeParticipants = Object.keys(PROFILES);
+            if (!topic.toLowerCase().startsWith("codem:")) {
+                activeParticipants.pop(); // Remove CodeM
+            }
+
+            // Étape 1: Présentations
+            for (const name of activeParticipants) {
+                const prompt = `Tu es ${name}. ${PROFILES[name].persona}. Présente-toi en une phrase courte et percutante.`;
+                const response = await callGeminiAPI(prompt);
+                await displayMessage(name, response);
+                conversationHistory += `${name}: ${response}\n`;
+            }
+
+            // Étape 2: Idées initiales
+            for (const name of activeParticipants) {
+                 const prompt = `Contexte: ${conversationHistory}\n\nEn tant que ${name}, propose ta solution initiale pour le sujet : '${topic}'. Sois bref, en 2 ou 3 phrases maximum.`;
+                 const response = await callGeminiAPI(prompt);
+                 await displayMessage(name, response);
+                 conversationHistory += `Idée de ${name}: ${response}\n`;
+            }
+
+            // Étape 3: Débat
+            const debateParticipants = activeParticipants.filter(p => p !== "CodeM");
+            for (let i = 0; i < 5; i++) { // 5 tours de débat
+                for (const name of debateParticipants) {
+                    const prompt = `Contexte:\n${conversationHistory}\n\nC'est ton tour, ${name}. Réagis à la discussion en une ou deux phrases. Sois direct et concis.`;
+                    const response = await callGeminiAPI(prompt);
+                    await displayMessage(name, response);
+                    conversationHistory += `Réaction de ${name}: ${response}\n`;
+                }
+            }
+
+            // Étape 4: Synthèse
+            const finalPrompt = `Le débat est terminé. Historique:\n\n${conversationHistory}\n\nEn tant qu'orchestrateur, rédige une proposition finale optimisée.`;
+            const finalResponse = await callGeminiAPI(finalPrompt);
+            const summaryEl = document.createElement('div');
+            summaryEl.className = 'final-summary';
+            summaryEl.innerHTML = `<h3>Synthèse Finale</h3><p>${finalResponse.replace(/\n/g, '<br>')}</p>`;
+            conversationDiv.appendChild(summaryEl);
+            conversationDiv.scrollTop = conversationDiv.scrollHeight;
+        }
+    </script>
+</body>
+</html>
